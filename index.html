@@ -7,14 +7,52 @@
 <section class="panel"><div class="head"><span>实时观察数据</span><span class="muted">基于当前摄像头画面</span></div><div class="stats"><div><small>平均亮度</small><strong id="brightness">--</strong></div><div><small>画面变化</small><strong id="motion">--</strong></div><div><small>分析状态</small><strong id="state">待机</strong></div></div><div class="result" id="result">启动摄像头后，这里会显示画面分析结果。</div></section>
 <section class="panel notice"><b>关于观察结果</b><p>本工具分析摄像头可记录的光线、颜色、轮廓和运动变化。热感模式在没有热成像硬件时只是伪彩效果，不是真实温度测量；光环效果也不是人体能量测量。异常亮点可能来自灰尘、飞虫、反光、噪声或自动曝光变化，不能据此认定存在灵体。</p></section></main><footer>灵视 AI · 本地观察实验版 0.1.0</footer>
 <script>
-const $=s=>document.querySelector(s),video=$("#video"),canvas=$("#canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});let stream=null,facing="environment",mode="normal",raf=0,last=null,brightness=0,motion=0,frames=0;
-const names={normal:"普通观察",thermal:"热感观察 · 伪彩模拟",aura:"光环观察 · 轮廓增强",night:"暗夜观察 · 亮度增强",motion:"运动观察",ai:"AI 综合观察",spirit:"灵体观察 · 实验筛查",energy:"能量体观察 · 光色分析"},hints={normal:"显示摄像头原始画面。",thermal:"伪彩视觉模拟，不是真实热成像或温度测量。",aura:"轮廓增强效果，不代表人体能量或真实光环。",night:"提高暗部亮度与对比度，效果受摄像头限制。",motion:"分析连续画面差异；变化也可能来自抖动、曝光、灰尘或飞虫。",ai:"综合显示可测指标并谨慎解释，不判定灵体。",spirit:"实验性异常影像筛查：突出画面中的轮廓与移动变化，不能识别或证明灵体存在。",energy:"实验性光线/色彩分布观察：显示可见光变化，不是能量场探测，也不能测量人体能量。"};
-const clamp=v=>Math.max(0,Math.min(255,v));function resize(){if(!video.videoWidth)return;let s=Math.min(1,720/video.videoWidth);canvas.width=Math.round(video.videoWidth*s);canvas.height=Math.round(video.videoHeight*s)}
-async function startCamera(){try{if(!window.isSecureContext)throw Object.assign(new Error("当前页面不是安全 HTTPS 环境，请使用 https://ling-shi-ai.onrender.com 打开。"),{name:"InsecureContextError"});if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(new Error("当前浏览器不支持摄像头接口。请用最新版 Chrome 打开，不要使用微信/其他应用内置浏览器。"),{name:"NotSupportedError"});if(stream)stopCamera();try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}})}catch(firstError){stream=await navigator.mediaDevices.getUserMedia({audio:false,video:true})}video.srcObject=stream;await video.play();resize();$("#view").classList.add("ready");$("#empty").hidden=true;$("#start").textContent="停止观察";$("#switch").disabled=false;$("#shot").disabled=false;$("#status").textContent="正在观察";$("#live").textContent="LIVE";$("#state").textContent="运行中";last=null;loop()}catch(e){let msg=e.name==="NotAllowedError"?"摄像头权限被拒绝：请点地址栏左侧图标→网站设置→摄像头→允许，然后刷新页面。":e.name==="NotFoundError"?"没有找到可用摄像头。":e.name==="NotReadableError"?"摄像头可能正被其他应用占用，请关闭相机/视频通话应用后重试。":e.name==="InsecureContextError"||e.name==="NotSupportedError"?e.message:"摄像头启动失败（"+e.name+"）："+e.message;$("#result").textContent=msg;$("#hint").textContent=msg;$("#status").textContent="启动失败";$("#state").textContent="错误";if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}}
-function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;cancelAnimationFrame(raf);$("#view").classList.remove("ready");$("#empty").hidden=false;$("#start").textContent="启动观察";$("#switch").disabled=true;$("#shot").disabled=true;$("#status").textContent="摄像头未启动";$("#live").textContent="STANDBY";$("#state").textContent="待机";$("#brightness").textContent=$("#motion").textContent="--"}
-function analyze(im){let d=im.data,w=im.width,h=im.height,sum=0,n=0,changed=0,now=[];for(let y=0;y<h;y+=5)for(let x=0;x<w;x+=5){let i=(y*w+x)*4,l=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];sum+=l;if(last&&Math.abs(l-last[n])>34)changed++;now.push(l);n++}brightness=sum/Math.max(1,n);motion=last?changed/Math.max(1,n)*100:0;last=now}
-function effect(im){let d=im.data,w=im.width,h=im.height;if(mode==="night"){for(let i=0;i<d.length;i+=4)for(let c=0;c<3;c++)d[i+c]=clamp((d[i+c]-35)*1.65+48)}else if(mode==="thermal"){for(let i=0;i<d.length;i+=4){let v=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255;d[i]=clamp(255*Math.max(0,Math.min(1,1.5-Math.abs(4*v-3))));d[i+1]=clamp(255*Math.max(0,Math.min(1,1.5-Math.abs(4*v-2))));d[i+2]=clamp(255*Math.max(0,Math.min(1,1.5-Math.abs(4*v-1)))}}else if(mode==="aura"){for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let i=(y*w+x)*4,l=j=>.2126*d[j]+.7152*d[j+1]+.0722*d[j+2],edge=Math.abs(l(i+4)-l(i-4))+Math.abs(l(i+w*4)-l(i-w*4));if(edge>20){d[i]=clamp(d[i]+edge);d[i+2]=clamp(d[i+2]+edge)}}}else if(mode==="motion"||mode==="spirit"){for(let i=0;i<d.length;i+=4){let g=(d[i]+d[i+1]+d[i+2])/3;d[i]=g*.22;d[i+1]=g*.78;d[i+2]=g*.48}if(mode==="spirit"){for(let y=1;y<h-1;y+=2)for(let x=1;x<w-1;x+=2){let i=(y*w+x)*4,l=j=>.2126*d[j]+.7152*d[j+1]+.0722*d[j+2],edge=Math.abs(l(i+4)-l(i-4))+Math.abs(l(i+w*4)-l(i-w*4));if(edge>25){d[i]=clamp(d[i]+edge*1.3);d[i+2]=clamp(d[i+2]+edge*1.7)}}}}}else if(mode==="energy"){for(let i=0;i<d.length;i+=4){let r=d[i],g=d[i+1],b=d[i+2],v=(r+g+b)/3,spread=Math.max(r,g,b)-Math.min(r,g,b);d[i]=clamp(v*.35+spread*.9);d[i+1]=clamp(v*.8+spread*.35);d[i+2]=clamp(v*.55+spread*.7)}}return im}
-function loop(){if(!stream||video.readyState<2){raf=requestAnimationFrame(loop);return}if(canvas.width!==Math.round(video.videoWidth*Math.min(1,720/video.videoWidth)))resize();ctx.drawImage(video,0,0,canvas.width,canvas.height);let im=ctx.getImageData(0,0,canvas.width,canvas.height);analyze(im);if(mode!=="normal")im=effect(im);ctx.putImageData(im,0,0);if(++frames%8===0)readout();raf=requestAnimationFrame(loop)}
-function readout(){let b=Math.round(brightness),m=motion.toFixed(1);$("#brightness").textContent=b+"/255";$("#motion").textContent=m+"%";$("#m1").textContent="亮度 "+b;$("#m2").textContent="变化 "+m+"%";let t=`平均亮度 ${b}/255；相邻画面差异约 ${m}%。`;if(mode==="thermal")t+=" 颜色由可见光映射生成，不含温度信息。";else if(mode==="aura")t+=" 轮廓高亮是图像处理结果。";else if(mode==="spirit")t+=" 当前仅筛查可见轮廓和画面变化；运动、噪点、反光都可能造成异常，不能据此判断有灵体。";else if(mode==="energy")t+=" 当前仅分析可见光亮度与颜色分布，不具备探测能量体或人体能量场的能力。";else if(mode==="motion"||mode==="ai")t+=motion>12?" 画面变化明显，建议固定手机并复测，排查光照、飞虫和灰尘。":" 当前画面变化较低。";$("#result").textContent=t}
-function setMode(m){mode=m;document.querySelectorAll(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));$("#modeName").textContent=names[m];$("#hint").textContent=hints[m];last=null}document.querySelectorAll(".mode").forEach(b=>{b.addEventListener("click",()=>setMode(b.dataset.mode));b.addEventListener("touchend",e=>{e.preventDefault();setMode(b.dataset.mode)},{passive:false})});window.addEventListener("error",e=>{$("#result").textContent="程序运行错误："+(e.message||"未知错误")+"；请刷新页面重试。"});$("#start").onclick=()=>stream?stopCamera():startCamera();$("#switch").onclick=()=>{facing=facing==="environment"?"user":"environment";startCamera()};$("#shot").onclick=()=>{if(!stream)return;canvas.toBlob(blob=>{let a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download="灵视AI-"+Date.now()+".jpg";a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)},"image/jpeg",.9)};if(!navigator.mediaDevices?.getUserMedia){$("#result").textContent="浏览器不支持摄像头访问，请使用最新版 Chrome 并通过 HTTPS 打开。";$("#start").disabled=true}
+const $ = s => document.querySelector(s);
+const video = $("#video"), canvas = $("#canvas"), ctx = canvas.getContext("2d",{willReadFrequently:true});
+let stream=null, facing="environment", mode="normal", raf=0, lastFrame=null;
+const names={normal:"普通观察",thermal:"热感观察 · 伪彩模拟",aura:"光环观察 · 轮廓增强",night:"暗夜观察 · 亮度增强",motion:"运动观察",ai:"AI 综合观察",spirit:"灵体观察 · 实验筛查",energy:"能量体观察 · 光色分析"};
+const hints={normal:"摄像头原始画面。",thermal:"伪彩模拟，不是真实热成像。",aura:"轮廓增强，不代表真实光环。",night:"提高暗部亮度。",motion:"分析画面变化。",ai:"综合分析可见光线与运动变化。",spirit:"仅筛查可见轮廓和移动变化，不能证明灵体存在。",energy:"仅分析可见光亮度与色彩，不是能量场探测。"};
+function showError(msg){$("#status").textContent="摄像头未启动";$("#state").textContent="未启动";$("#result").textContent=msg;$("#hint").textContent=msg;$("#empty").hidden=false;$("#empty").innerHTML="<b>摄像头没有启动</b><span>"+msg.replace(/[<>]/g,"")+"</span>";$("#start").textContent="重新打开摄像头";}
+function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;cancelAnimationFrame(raf);$("#view").classList.remove("ready");$("#empty").hidden=false;$("#empty").innerHTML="<b>◎ 摄像头已关闭</b><span>点击下方“打开摄像头”开始观察</span>";$("#start").textContent="打开摄像头";$("#switch").disabled=true;$("#shot").disabled=true;$("#status").textContent="摄像头未启动";$("#live").textContent="STANDBY";$("#state").textContent="待机";}
+async function startCamera(){
+  $("#start").disabled=true;$("#status").textContent="正在请求摄像头…";$("#hint").textContent="请稍候，正在连接手机摄像头。";
+  try{
+    if(!window.isSecureContext)throw new Error("网页不是安全连接。请使用 https://ling-shi-ai.onrender.com 打开。");
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("当前浏览器不支持摄像头。请复制网址，用手机 Chrome 浏览器打开，不要使用微信内置浏览器。");
+    if(stream)stopCamera();
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}});}
+    catch(e){if(e.name==="NotAllowedError"||e.name==="PermissionDeniedError")throw new Error("浏览器或手机系统拒绝了摄像头权限。请在手机设置中允许当前浏览器使用摄像头，再回到本页重试。");stream=await navigator.mediaDevices.getUserMedia({audio:false,video:true});}
+    video.srcObject=stream;await video.play();
+    if(!video.videoWidth)await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;setTimeout(()=>reject(new Error("摄像头已连接，但没有收到画面。请关闭其他正在使用摄像头的应用后重试。")),7000);});
+    canvas.width=Math.min(960,video.videoWidth);canvas.height=Math.round(canvas.width*video.videoHeight/video.videoWidth);
+    $("#view").classList.add("ready");$("#empty").hidden=true;$("#start").textContent="停止观察";$("#switch").disabled=false;$("#shot").disabled=false;$("#status").textContent="摄像头已连接";$("#live").textContent="LIVE";$("#state").textContent="运行中";$("#hint").textContent="摄像头已开启，画面仅在本机处理。";lastFrame=null;loop();
+  }catch(e){
+    let msg=e.message||"未知错误";
+    if(e.name==="NotFoundError"||e.name==="DevicesNotFoundError")msg="没有检测到摄像头设备。请确认手机摄像头正常。";
+    else if(e.name==="NotReadableError"||e.name==="TrackStartError")msg="摄像头被其他应用占用。请关闭相机、微信视频、抖音等正在使用摄像头的应用，再重试。";
+    else if(e.name==="NotAllowedError"||e.name==="PermissionDeniedError")msg="摄像头权限被拒绝。请到手机设置→应用→当前浏览器→权限→摄像头，改为允许，然后返回网页重试。";
+    showError(msg);
+    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  }finally{$("#start").disabled=false;}
+}
+function loop(){
+  if(!stream)return;
+  if(video.readyState>=2){
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    const sample=ctx.getImageData(0,0,canvas.width,canvas.height),d=sample.data;
+    let sum=0,count=0,diff=0;
+    for(let i=0;i<d.length;i+=64){let v=(d[i]+d[i+1]+d[i+2])/3;sum+=v;count++;if(lastFrame&&Math.abs(v-lastFrame[Math.floor(i/64)])>35)diff++;}
+    const avg=Math.round(sum/Math.max(1,count)),change=lastFrame?(diff/Math.max(1,count)*100):0;
+    $("#brightness").textContent=avg+"/255";$("#motion").textContent=change.toFixed(1)+"%";$("#m1").textContent="亮度 "+avg;$("#m2").textContent="变化 "+change.toFixed(1)+"%";
+    const current=[];for(let i=0;i<d.length;i+=64)current.push((d[i]+d[i+1]+d[i+2])/3);lastFrame=current;
+    $("#result").textContent="平均亮度 "+avg+"/255；画面变化 "+change.toFixed(1)+"%。"+(mode==="spirit"?" 当前只分析可见轮廓与画面变化，不能据此认定存在灵体。":mode==="energy"?" 当前只分析可见光线和色彩，不具备能量探测能力。":"");
+  }
+  raf=requestAnimationFrame(loop);
+}
+function setMode(m){mode=m;document.querySelectorAll(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));$("#modeName").textContent=names[m]||"普通观察";$("#hint").textContent=hints[m]||"";lastFrame=null;}
+document.querySelectorAll(".mode").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
+$("#start").addEventListener("click",()=>{if(stream)stopCamera();else startCamera();});
+$("#switch").addEventListener("click",()=>{facing=facing==="environment"?"user":"environment";startCamera();});
+$("#shot").addEventListener("click",()=>{if(!stream)return;canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement("a"),u=URL.createObjectURL(blob);a.href=u;a.download="灵视AI-"+Date.now()+".jpg";a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);},"image/jpeg",.9);});
+window.addEventListener("error",e=>showError("页面程序发生错误："+(e.message||"未知错误")+"。请刷新页面重试。"));
 </script></body></html>
